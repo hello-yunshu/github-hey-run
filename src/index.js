@@ -1,5 +1,6 @@
 import {
   CACHE_TTL,
+  DOH,
   REPOSITORIES,
   SETTINGS,
   repositoryAllows,
@@ -7,6 +8,7 @@ import {
 
 const REPO_NAME = /^[A-Za-z0-9._-]{1,100}$/;
 const COMMIT_SHA = /^[0-9a-f]{40}$/i;
+const DNS_MESSAGE = "application/dns-message";
 
 const REDIRECT_HOSTS = Object.freeze({
   release: new Set([
@@ -50,6 +52,10 @@ export default {
 async function handleRequest(request, ctx) {
   const url = new URL(request.url);
 
+  if (url.hostname === DOH.hostname) {
+    return handleDoh(request, url);
+  }
+
   if (url.hostname !== SETTINGS.hostname) {
     return text("Invalid host.\n", 421);
   }
@@ -85,6 +91,64 @@ async function handleRequest(request, ctx) {
   if (!kind || !repositoryAllows(repo, kind)) return notFound();
 
   return handleStatic(request, url, kind, ctx);
+}
+
+async function handleDoh(request, url) {
+  if (url.pathname !== DOH.path) return notFound();
+
+  if (request.method !== "GET" && request.method !== "POST") {
+    return methodNotAllowed("GET, POST");
+  }
+
+  let upstream = DOH.upstream;
+  let body;
+
+  if (request.method === "GET") {
+    const dns = url.searchParams.get("dns");
+    if (!dns) return text("Missing dns query parameter.\n", 400);
+    upstream += `?dns=${encodeURIComponent(dns)}`;
+  } else {
+    const contentType = request.headers.get("content-type")?.toLowerCase() ?? "";
+    if (!contentType.startsWith(DNS_MESSAGE)) {
+      return text("Unsupported media type.\n", 415);
+    }
+
+    const length = parseContentLength(request.headers.get("content-length"));
+    if (length !== null && length > DOH.maxRequestBytes) {
+      return text("Request body too large.\n", 413);
+    }
+
+    body = await request.arrayBuffer();
+    if (body.byteLength > DOH.maxRequestBytes) {
+      return text("Request body too large.\n", 413);
+    }
+  }
+
+  const response = await fetch(upstream, {
+    method: request.method,
+    headers: {
+      accept: DNS_MESSAGE,
+      "content-type": DNS_MESSAGE,
+    },
+    body,
+    redirect: "manual",
+    cf: { cacheEverything: false, cacheTtl: 0 },
+  });
+
+  if (isRedirect(response.status)) {
+    await response.body?.cancel();
+    return text("Unexpected upstream redirect.\n", 502);
+  }
+
+  return new Response(response.body, {
+    status: response.status,
+    headers: {
+      "Content-Type": response.headers.get("content-type") ?? DNS_MESSAGE,
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+      "Referrer-Policy": "no-referrer",
+    },
+  });
 }
 
 async function handleGit(request, url, segments) {

@@ -12,6 +12,11 @@
     {
       "pattern": "github.hey.run",
       "custom_domain": true
+    },
+    // dl.hey.run 仍保留源站记录：Route 优先接管，删除此项即回退到源站。
+    {
+      "pattern": "dl.hey.run/*",
+      "zone_name": "hey.run"
     }
   ],
 

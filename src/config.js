@@ -14,6 +14,19 @@ export const SETTINGS = Object.freeze({
   maxCacheableBytes: 500 * 1024 * 1024,
 });
 
+/**
+ * DoH 反向代理，与 GitHub 加速共用同一个 Worker。
+ *
+ * path 只用于降低被扫描和滥用的概率；仓库是公开的，它不是真正的密钥。
+ * 需要更强控制时，应改为 Worker Secret 或出口 IP 白名单。
+ */
+export const DOH = Object.freeze({
+  hostname: "dl.hey.run",
+  path: "/v2/6b1f9d",
+  upstream: "https://1.1.1.1/dns-query",
+  maxRequestBytes: 4096,
+});
+
 export const REPOSITORIES = Object.freeze({
   "mira-mouse": {
     git: true,

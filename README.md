@@ -2,7 +2,7 @@
 
 [![Deploy Worker](https://github.com/hello-yunshu/github-hey-run/actions/workflows/deploy.yml/badge.svg)](https://github.com/hello-yunshu/github-hey-run/actions/workflows/deploy.yml)
 
-面向 `hello-yunshu` 白名单公开仓库的只读 GitHub 下载加速服务，基于 Cloudflare Worker。
+面向 `hello-yunshu` 白名单公开仓库的只读 GitHub 下载加速服务，基于 Cloudflare Worker；同一 Worker 还提供一个自用 DoH 反向代理。
 
 > 更适合加速 **Raw、Release 和源码压缩包**。Git clone 仅作为备用访问方式，不保证比 GitHub 直连更快。
 
@@ -83,6 +83,24 @@ X-Proxy-Cache: BYPASS
 - `MISS`：本次从 GitHub 获取
 - `HIT`：命中 Cloudflare 边缘缓存
 - `BYPASS`：该请求不缓存
+
+## DoH 服务
+
+```text
+https://dl.hey.run/v2/6b1f9d
+```
+
+- 仅支持 `GET ?dns=` 与 `POST application/dns-message`，单请求上限 4 KiB
+- 上游固定为 `https://1.1.1.1/dns-query`，响应不缓存
+- 路径即准入凭据，可在 `src/config.js` 的 `DOH` 中修改；仓库公开，它只用于降低被扫描概率，不是真正的密钥
+- `dl.hey.run` 的 DNS 记录仍指向原源站；`wrangler.jsonc` 中的 Route 优先接管，删除该 Route 即回退
+
+验证：
+
+```bash
+curl -s -o /dev/null -w "%{http_code}\n" \
+  "https://dl.hey.run/v2/6b1f9d?dns=AAABAAABAAAAAAAAB2V4YW1wbGUDY29tAAABAAE"
+```
 
 ## 白名单维护
 

@@ -1,4 +1,4 @@
-import { CACHE_TTL, REPOSITORIES, SETTINGS } from "../src/config.js";
+import { CACHE_TTL, DOH, REPOSITORIES, SETTINGS } from "../src/config.js";
 
 const REPO_NAME = /^[A-Za-z0-9._-]{1,100}$/;
 const HOSTNAME = /^(?=.{1,253}$)(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63}$/;
@@ -19,6 +19,31 @@ for (const key of ["maxRedirects", "maxGitRequestBytes", "maxCacheableBytes"]) {
   if (!Number.isInteger(SETTINGS[key]) || SETTINGS[key] <= 0) {
     errors.push(`SETTINGS.${key} 必须是正整数`);
   }
+}
+
+if (!HOSTNAME.test(DOH.hostname)) {
+  errors.push(`DOH.hostname 无效：${DOH.hostname}`);
+}
+
+if (DOH.hostname === SETTINGS.hostname) {
+  errors.push("DOH.hostname 不能与 SETTINGS.hostname 相同");
+}
+
+if (!DOH.path.startsWith("/") || DOH.path.length < 8 || DOH.path.endsWith("/")) {
+  errors.push("DOH.path 必须是以 / 开头、长度不少于 8 且不以 / 结尾的路径");
+}
+
+if (!Number.isInteger(DOH.maxRequestBytes) || DOH.maxRequestBytes <= 0) {
+  errors.push("DOH.maxRequestBytes 必须是正整数");
+}
+
+try {
+  const upstream = new URL(DOH.upstream);
+  if (upstream.protocol !== "https:" || upstream.username || upstream.password) {
+    errors.push("DOH.upstream 必须是不含凭据的 https 地址");
+  }
+} catch {
+  errors.push(`DOH.upstream 不是合法 URL：${DOH.upstream}`);
 }
 
 const repoNames = Object.keys(REPOSITORIES);
